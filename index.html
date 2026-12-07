@@ -271,6 +271,13 @@ details.kc summary{cursor:pointer;font-weight:700;min-height:28px}
 .kc.ct .tongct span{font-weight:800;color:var(--ink)!important}.kc.ct>button{justify-self:start;margin-top:6px}.kc.ct .neg span{color:var(--bad)!important}
 .mon.dc{color:var(--muted);font-size:14px}.xoa-nho{background:none;border:0;color:var(--bad);font-weight:600;padding:4px 0;min-height:32px}
 .live .laiNho{display:block;color:var(--good,#2f855a);font-weight:700;font-size:13px}.live .laiNho.neg{color:var(--bad)}
+
+.kc details.kien{margin:8px 0 4px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.kc details.kien summary{cursor:pointer;font-weight:600;font-size:14px}
+.kc details.kien .kien1{padding:6px 0;border-top:1px dashed var(--line)}
+.kc details.kien .kien1:first-of-type{border-top:0}
+.kc details.kien .goi{font-size:13px;color:var(--primary)}
+.kc details.kien .neg{color:var(--bad);font-size:13px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -441,7 +448,7 @@ window.EMAIL_CHU="eumel.order@gmail.com";
   "use strict";
   var CFG=window.FIREBASE_CONFIG||{},CHU=String(window.EMAIL_CHU||"").trim().toLowerCase();
   var VAI_TEN={chu:"Chủ shop",nhan_vien:"Nhân viên"},VAI_CU={chu:1,dong_chu:1,nhan_vien:1},TOI_DA_CHU=3,DS_CHU=null;
-  var NB_DAU={ty_gia_von:28380,cuoc_von:8,phi_kien:17.5,can_kien:5,vat_lieu:0.5,di_lai_chuyen:15,so_mon_chuyen:7.5,nhan_vien_don:15000};
+  var NB_DAU={ty_gia_von:28380,cuoc_von:8,kien_2:11,kien_5:14.5,kien_10:15.2,kien_23:22.5,bh_kien:2.5,bh_toi_da:500,can_chuan:10,vat_lieu:0.5,di_lai_chuyen:15,so_mon_chuyen:7.5,nhan_vien_don:15000};
   function $(id){return document.getElementById(id);}
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
   function gio(ms){try{return new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(ms));}catch(e){return "";}}
@@ -783,7 +790,9 @@ var MAC_DINH={
     H("Nước hoa 30ml","Nước hoa",0.25,1,1),H("Nước hoa 50ml","Nước hoa",0.35,1,1),H("Nước hoa 100ml","Nước hoa",0.5,1,1)
   ].concat(HANG_V5,HANG_V6)
 };
-var NB_KHOA=["ty_gia_von","cuoc_von","phi_kien","can_kien","vat_lieu","di_lai_chuyen","so_mon_chuyen","nhan_vien_don"];
+var NB_KHOA=["ty_gia_von","cuoc_von","kien_2","kien_5","kien_10","kien_23","bh_kien","bh_toi_da","can_chuan","vat_lieu","di_lai_chuyen","so_mon_chuyen","nhan_vien_don"];
+/* bảng giá PostNL Brussels → kho Berlin (gồm phụ phí theo cân) + bảo hiểm mỗi kiện; máy cũ chưa có thì lấy mặc định này */
+var NB_POSTNL={kien_2:11,kien_5:14.5,kien_10:15.2,kien_23:22.5,bh_kien:2.5,bh_toi_da:500,can_chuan:10};
 
 /* ===================== 2. CÔNG THỨC ===================== */
 function saoChep(o){return JSON.parse(JSON.stringify(o));}
@@ -829,10 +838,12 @@ function tinhGia(c,nb,h,o){
   if(h.nhom==="Khác"&&!(o.canThuc>0))r.canhBao.push("Món khác: đang tính tạm "+fmtKg(h.can)+" mỗi món. Gõ cân thật trong Tuỳ chọn thêm cho chính xác.");
   if(nb){
     /* trang giao thẳng kho Đức (Outletcity) không tốn kiện Brussels → Đức; còn lại (trang khác, cửa hàng) phải gửi kiện */
-    var vonKg=nb.cuoc_von+((!(tr&&tr.ve_duc)&&nb.can_kien>0)?nb.phi_kien/nb.can_kien:0);
+    /* chặng Bỉ → Đức: 1 kiện chuẩn (5–10 kg) = cước + bảo hiểm; kiện bị giới hạn bởi cân HOẶC bởi mức bảo hiểm 500 €, món nào tốn cái nào nhiều hơn thì tính cái đó */
+    var vonKien=(tr&&tr.ve_duc)?0:phiKienMon(nb,can,tienHang);
     var diLai=(r.noi==="Cửa hàng"&&nb.so_mon_chuyen>0)?nb.di_lai_chuyen/nb.so_mon_chuyen*sl:0;
-    var vonEur=tienHang+ship+phuThu+baoHiem+can*vonKg+(h.de_vo?nb.vat_lieu*sl:0)+diLai;
-    r.von=vonEur*nb.ty_gia_von;r.diLai=diLai;
+    var vonEur=tienHang+ship+phuThu+baoHiem+can*nb.cuoc_von+vonKien+(h.de_vo?nb.vat_lieu*sl:0)+diLai;
+    r.von=vonEur*nb.ty_gia_von;r.diLai=diLai;r.vonKien=vonKien;
+    if(!(tr&&tr.ve_duc)&&nb.bh_toi_da>0&&o.gia>nb.bh_toi_da)r.canhBao.push("Món trên "+fmtEur(nb.bh_toi_da,0)+": vượt mức bảo hiểm 1 kiện Bỉ → Đức. Gửi riêng 1 kiện (vẫn chỉ được che "+fmtEur(nb.bh_toi_da,0)+"), đi Eurosender hoặc nhờ người cầm tay.");
   }
   return r;
 }
@@ -890,9 +901,39 @@ function chuanHoa(d){
   if(c.phien_ban<6){c.phien_ban=6;var coTen6={};c.loai_hang.forEach(function(h){coTen6[h.ten]=1;});HANG_V6.forEach(function(h){if(!coTen6[h.ten])c.loai_hang.push(saoChep(h));});}
   return c;
 }
-function chuanNB(d){if(!d||typeof d!=="object")return null;var r={},i,v;
-  for(i=0;i<NB_KHOA.length;i++){v=d[NB_KHOA[i]];if(typeof v!=="number"||!isFinite(v)||v<0)return null;r[NB_KHOA[i]]=v;}
+function chuanNB(d){if(!d||typeof d!=="object")return null;var r={},i,k,v;
+  for(i=0;i<NB_KHOA.length;i++){k=NB_KHOA[i];v=d[k];if(v==null&&k in NB_POSTNL)v=NB_POSTNL[k];if(typeof v!=="number"||!isFinite(v)||v<0)return null;r[k]=v;}
   return r;}
+function nbThieu(d){return !!d&&Object.keys(NB_POSTNL).some(function(k){return d[k]==null;});}
+/* phí 1 kiện Bỉ → Đức theo cân: đến 2 / 5 / 10 / 23 kg, cộng bảo hiểm */
+function phiKien(nb,kg){var c=kg<=2?nb.kien_2:(kg<=5?nb.kien_5:(kg<=10?nb.kien_10:nb.kien_23));return c+nb.bh_kien;}
+function phiKienMon(nb,can,tien){var k=nb.kien_10+nb.bh_kien;
+  return Math.max(nb.can_chuan>0?can*k/nb.can_chuan:0,nb.bh_toi_da>0?tien*k/nb.bh_toi_da:0);}
+/* chia hàng một đợt thành kiện Bỉ → Đức: mỗi kiện tối đa 500 € (bảo hiểm) và 23 kg.
+   ds = [{ten, gia (€/cái), sl, can (kg cả dòng)}]. Món đắt chia đều trước, đồ rẻ mà nặng lấp cho mỗi kiện đủ 10 kg, dư mới dồn lên mức 23 kg. */
+function chiaKien(nb,ds){
+  var cap=nb.bh_toi_da>0?nb.bh_toi_da:1e9,KG=23,MOC=nb.can_chuan>0?nb.can_chuan:10,mon=[],kien=[],vuot=[];
+  ds.forEach(function(m){var sl=Math.max(1,Math.floor(m.sl||1)),c1=(+m.can||0)/sl,g=+m.gia||0,i;for(i=0;i<sl;i++)mon.push({ten:m.ten,gia:g,can:c1});});
+  var dat=mon.filter(function(m){return m.can<=0||m.gia/m.can>cap/MOC;}).sort(function(a,b){return b.gia-a.gia;});
+  var re=mon.filter(function(m){return !(m.can<=0||m.gia/m.can>cap/MOC);}).sort(function(a,b){return b.can-a.can;});
+  var tong=mon.reduce(function(s,m){return s+m.gia;},0),n=Math.max(mon.length?1:0,Math.ceil(tong/cap-1e-9)),i;
+  for(i=0;i<n;i++)kien.push({mon:[],gia:0,can:0});
+  function vao(k,m){k.mon.push(m);k.gia+=m.gia;k.can+=m.can;}
+  function moi(){var k={mon:[],gia:0,can:0};kien.push(k);return k;}
+  function vua(k,m,kg){return k.gia+m.gia<=cap+1e-9&&k.can+m.can<=kg+1e-9;}
+  dat.forEach(function(m){if(m.gia>cap){vuot.push(m.ten);var k0=kien.filter(function(k){return !k.mon.length;})[0]||moi();vao(k0,m);return;}
+    var tot=null;kien.forEach(function(k){if(vua(k,m,KG)&&(!tot||k.gia<tot.gia))tot=k;});vao(tot||moi(),m);});
+  re.forEach(function(m){var tot=null,i;
+    var duoi=kien.filter(function(k){return vua(k,m,MOC);}).sort(function(a,b){return b.can-a.can;});
+    if(duoi.length)tot=duoi[0];
+    if(!tot){var tren=kien.filter(function(k){return k.can>MOC&&vua(k,m,KG);});if(tren.length)tot=tren[0];}
+    if(!tot){var len=kien.filter(function(k){return vua(k,m,KG);}).sort(function(a,b){return b.can-a.can;});if(len.length)tot=len[0];}
+    vao(tot||moi(),m);});
+  kien=kien.filter(function(k){return k.mon.length;});
+  kien.forEach(function(k){k.phi=phiKien(nb,k.can);k.trong=k.can<MOC-0.05?MOC-k.can:(k.can>MOC+0.05?KG-k.can:0);k.duoiMoc=k.can<=MOC+0.05;
+    var dem={};k.mon.forEach(function(m){dem[m.ten]=(dem[m.ten]||0)+1;});k.ten=Object.keys(dem).map(function(t){return dem[t]+" × "+t;});});
+  return {kien:kien,tong:kien.reduce(function(s,k){return s+k.phi;},0),gia:tong,vuot:vuot};
+}
 
 /* ===================== 3b. GIỜ: hiện cả giờ TP.HCM và giờ Brussels; ngày, tuần, tháng tính theo giờ Việt Nam ===================== */
 var TZ_VN="Asia/Ho_Chi_Minh",TZ_BE="Europe/Brussels",_fmtTZ={};
@@ -1059,6 +1100,7 @@ if(typeof document!=="undefined")(function(){
       nbx.appendChild(el("span","cap","Nội bộ, chỉ chủ shop thấy"));
       nbx.appendChild(el("span","num","Vốn: "+fmtVnd(ld.von)+" (gồm "+fmtVnd(noiBo.nhan_vien_don)+" công nhân viên)"));
       var l=el("span","num","Lãi nếu đơn chỉ có món này: ");var b=el("b",ld.lai<0?"neg":"pos",fmtVnd(ld.lai)+" · "+fmtPt(ld.bien));l.appendChild(b);nbx.appendChild(l);
+      if(kq.vonKien)nbx.appendChild(el("span","num","Gồm "+fmtEur(kq.vonKien)+" phần kiện Bỉ → Đức (cước + bảo hiểm)."));
       if(kq.diLai)nbx.appendChild(el("span","num","Đã trừ "+fmtEur(kq.diLai)+" tiền đi lại vì mua tại cửa hàng."));
       if(kq.tyGia<noiBo.ty_gia_von)nbx.appendChild(el("b","neg","Tỷ giá đang báo thấp hơn tỷ giá vốn "+fmtVnd(noiBo.ty_gia_von)+": đang lỗ tỷ giá."));
       var an=el("button","mini","Ẩn phần nội bộ trên máy này");an.type="button";
@@ -1103,7 +1145,8 @@ if(typeof document!=="undefined")(function(){
     ["phu_thu_nuoc_hoa","Phụ thu nước hoa dưới ngưỡng (€/sp)","so"],["phu_thu_khac","Phụ thu hàng khác dưới ngưỡng (€/sp)","so"],
     ["dong_goi","Phí đóng gói hàng dễ vỡ (€/sp)","so"],["quy_rui_ro","Quỹ rủi ro hàng dễ vỡ không bảo hiểm (€/sp)","so"]];
   var O_NB=[["ty_gia_von","Tỷ giá vốn (đ/€): mức bạn thật sự đổi được euro","tien"],["cuoc_von","Cước Đức → Việt Nam, vốn (€/kg)","so"],
-    ["phi_kien","Phí kiện Brussels → Đức (€/kiện)","so"],["can_kien","Cân kiện gom trước khi gửi (kg)","so"],["vat_lieu","Vật liệu đóng gói hàng dễ vỡ (€/sp)","so"],
+    ["kien_2","PostNL Bỉ → Đức: kiện đến 2 kg (€)","so"],["kien_5","PostNL: kiện 2–5 kg (€)","so"],["kien_10","PostNL: kiện 5–10 kg (€)","so"],["kien_23","PostNL: kiện 10–23 kg (€)","so"],
+    ["bh_kien","Bảo hiểm mỗi kiện Bỉ → Đức (€)","so"],["bh_toi_da","Bảo hiểm che tối đa mỗi kiện (€)","so"],["can_chuan","Cân kiện chuẩn để tính vốn (kg)","so"],["vat_lieu","Vật liệu đóng gói hàng dễ vỡ (€/sp)","so"],
     ["di_lai_chuyen","Tiền đi lại mỗi chuyến gom hàng (€)","so"],["so_mon_chuyen","Số món gom được mỗi chuyến","so"],["nhan_vien_don","Công nhân viên Việt Nam (đ/đơn)","tien"]];
   function hien(v,kieu){if(v==null)return "";if(kieu==="tien"||kieu==="tien_trong")return cham(Math.round(v));if(kieu==="pt")return gon(v*100,2);return gon(v,3);}
   function khoi(tieuDe,nhom,ds,nguon,khoa){
@@ -1183,8 +1226,8 @@ if(typeof document!=="undefined")(function(){
       ds.push(H(ten,g("nhom").value.trim()||"Khác",can,g("de_vo").checked,g("nuoc_hoa").checked));});
     if(loiH){bao("cdBao",loiH);return;}
     if(!ds.length){bao("cdBao","Phải có ít nhất một loại hàng.");return;}
-    if(nbCo&&!nbDu){bao("cdBao","Phần nội bộ: điền đủ cả 8 ô bằng số, hoặc để trống hết.");return;}
-    if(nbCo&&(nb.can_kien<=0||nb.so_mon_chuyen<=0||nb.ty_gia_von<=0)){bao("cdBao","Tỷ giá vốn, cân kiện gom và số món mỗi chuyến phải lớn hơn 0.");return;}
+    if(nbCo&&!nbDu){bao("cdBao","Phần nội bộ: điền đủ cả "+O_NB.length+" ô bằng số, hoặc để trống hết.");return;}
+    if(nbCo&&(nb.can_chuan<=0||nb.bh_toi_da<=0||nb.so_mon_chuyen<=0||nb.ty_gia_von<=0)){bao("cdBao","Tỷ giá vốn, cân kiện chuẩn, mức bảo hiểm tối đa và số món mỗi chuyến phải lớn hơn 0.");return;}
     moi.loai_hang=ds;
     if($("cd_thong_bao"))moi.thong_bao=$("cd_thong_bao").value.replace(/\s+/g," ").trim().slice(0,200);
     var hn=new Date();if(moi.ty_gia.vcb_ban!==cfg.ty_gia.vcb_ban||moi.ty_gia.tu_nhap!==cfg.ty_gia.tu_nhap||!moi.ty_gia.ngay)moi.ty_gia.ngay=("0"+hn.getDate()).slice(-2)+"/"+("0"+(hn.getMonth()+1)).slice(-2);
@@ -1212,7 +1255,8 @@ if(typeof document!=="undefined")(function(){
           if(suaDuoc&&(!s.exists||!((s.data()||{}).phien_ban>=MAC_DINH.phien_ban))&&!daChuyen){daChuyen=true;
             var m=saoChep(cfg);
             db.doc("chung/cau_hinh").set(m).then(function(){bao("bao1","Đã lưu thông số chung cho mọi máy.");},function(){daChuyen=false;});}},function(){cheDo="may";DB=null;daKetNoi=true;veLai();});
-        if(laChu)db.doc("noi_bo/cau_hinh").onSnapshot(function(s){noiBo=s.exists?chuanNB(s.data()):null;tinh();veDon();qlVe();},function(){});
+        if(laChu)db.doc("noi_bo/cau_hinh").onSnapshot(function(s){var dd=s.exists?s.data():null;noiBo=dd?chuanNB(dd):null;tinh();veDon();qlVe();
+          if(dd&&noiBo&&nbThieu(dd))db.doc("noi_bo/cau_hinh").set(noiBo).then(function(){bao("bao1","Đã lưu thông số mới cho mọi máy: phí kiện Bỉ → Đức theo bảng giá PostNL.");},function(){});},function(){});
         qlBatDau(db,user);
       });
     },roi);
@@ -1830,6 +1874,7 @@ if(typeof document!=="undefined")(function(){
     var c=el("article","kc dot"),dsDon=QL.don.filter(function(d){return d.dot===dt.id;}),can=0;dsDon.forEach(function(d){if(d.trang_thai!=="huy")can+=canDon(d);});
     var dau=el("div","hang");dau.appendChild(el("b",null,dt.ten));dau.appendChild(el("span","badge",dsDon.length+" đơn · "+fmtKg(can)+" (ước tính)"));c.appendChild(dau);
     c.appendChild(dongGio(dt.luc,dt.ai));if(dt.ghi_chu)c.appendChild(el("p","ghichu",dt.ghi_chu));
+    var gk=goiYKien(dsDon);if(gk)c.appendChild(gk);
     if(QL.chu){var cuoc=0;QL.so.forEach(function(s){if(s.loai==="chi"&&s.dot_id===dt.id&&!s.don_id)cuoc+=so0(s.vnd);});
       c.appendChild(el("div","nb",cuoc?"Cước và chi phí chung của đợt: "+fmtVnd(cuoc)+", đã chia cho từng đơn theo cân.":"Chưa ghi cước cho đợt này."));
       var nut=el("div","nut");nut.appendChild(nutNho("Thêm đơn vào đợt",function(){moGanDot(dt);},"chinh"));
@@ -1839,6 +1884,27 @@ if(typeof document!=="undefined")(function(){
         if(QL.xoaCho!==dt.id){QL.xoaCho=dt.id;xo.textContent="Bấm lần nữa để xoá";return;}QL.db.doc("dot/"+dt.id).delete().then(function(){QL.dotLoc="";ghiNK("Xoá "+dt.ten);qlVe();});},"xoa");
       nut.appendChild(xo);c.appendChild(nut);}
     return c;
+  }
+  /* gợi ý chia kiện Bỉ → Đức cho một đợt: mỗi kiện tối đa 500 € (bảo hiểm), lấp đồ rẻ cho đủ 10 kg, dư mới lên mức 23 kg */
+  function goiYKien(dsDon){
+    var nb=noiBo||NB_POSTNL,ds=[],thang=0;
+    dsDon.forEach(function(d){if(d.trang_thai==="huy"||laCoSan(d))return;(d.mon||[]).forEach(function(m){
+      var t=m.trang?timTrang(cfg,m.trang):null;if(t&&t.ve_duc){thang+=so0(m.sl)||1;return;}
+ds.push({ten:m.ten,gia:so0(m.gia),sl:so0(m.sl)||1,can:so0(m.can)});});});
+    if(!ds.length&&!thang)return null;
+    var w=el("details","kien");
+    if(!ds.length){w.appendChild(el("summary",null,"Chia kiện Bỉ → Đức: không cần, "+thang+" món giao thẳng kho Đức"));return w;}
+    var r=chiaKien(nb,ds),sm=el("summary",null,"Gợi ý chia kiện Bỉ → Đức: "+r.kien.length+" kiện"+(QL.chu?" · ~"+fmtEur(r.tong):""));w.appendChild(sm);
+    var canBH=Math.ceil(r.gia/nb.bh_toi_da-1e-9);
+    w.appendChild(el("p","hint","Tiền hàng "+fmtEur(r.gia,0)+" → cần ít nhất "+canBH+" kiện vì bảo hiểm che tối đa "+fmtEur(nb.bh_toi_da,0)+"/kiện. Cân là ước tính, chừa hao khoảng 0,5 kg mỗi kiện."+(thang?" "+thang+" món giao thẳng kho Đức, không tính ở đây.":"")));
+    if(r.vuot.length)w.appendChild(el("p","neg","Vượt mức bảo hiểm 1 kiện: "+r.vuot.join(", ")+". Gửi riêng, đi Eurosender hoặc nhờ người cầm tay."));
+    r.kien.forEach(function(k,i){var b=el("div","kien1");
+      b.appendChild(el("b",null,"Kiện "+(i+1)+" · ~"+fmtKg(k.can)+" · "+fmtEur(k.gia,0)+(QL.chu?" · "+fmtEur(k.phi):"")));
+      b.appendChild(el("div","phu",k.ten.join(", ")));
+      if(k.trong>0.3&&k.duoiMoc)b.appendChild(el("div","goi","Còn trống ~"+fmtKg(k.trong)+" trước mức "+fmtKg(nb.can_chuan)+": nhét bánh kẹo, đồ rẻ mà nặng (gần như free)"+(nb.bh_toi_da-k.gia<20?", nhưng kiện đã gần "+fmtEur(nb.bh_toi_da,0)+" nên chỉ nhét đồ vài euro.":".")));
+      else if(k.trong>0.3)b.appendChild(el("div","goi","Đang ở mức 10–23 kg: còn nhét thêm được ~"+fmtKg(k.trong)+" mà không tốn thêm."));
+      w.appendChild(b);});
+    return w;
   }
   /* gộp nhiều đơn vào một đợt: tick các đơn chưa vào đợt nào */
   function moGanDot(dt){
@@ -2104,7 +2170,7 @@ if(typeof document!=="undefined")(function(){
   }
   veLai();ketNoi();
 })();
-if(typeof module!=="undefined")module.exports={MAC_DINH:MAC_DINH,tinhGia:tinhGia,shipTrang:shipTrang,timTrang:timTrang,gopShip:gopShip,laiDon:laiDon,chuanHoa:chuanHoa,chuanNB:chuanNB,fmtVnd:fmtVnd,fmtEur:fmtEur,docSo:docSo,haiGio:haiGio,mocKy:mocKy,docGioBE:docGioBE,oGioBE:oGioBE,ngayKey:ngayKey};
+if(typeof module!=="undefined")module.exports={MAC_DINH:MAC_DINH,tinhGia:tinhGia,shipTrang:shipTrang,timTrang:timTrang,gopShip:gopShip,laiDon:laiDon,chuanHoa:chuanHoa,chuanNB:chuanNB,chiaKien:chiaKien,phiKien:phiKien,phiKienMon:phiKienMon,nbThieu:nbThieu,fmtVnd:fmtVnd,fmtEur:fmtEur,docSo:docSo,haiGio:haiGio,mocKy:mocKy,docGioBE:docGioBE,oGioBE:oGioBE,ngayKey:ngayKey};
 </script>
 </body>
 </html>
