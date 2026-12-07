@@ -575,6 +575,13 @@ window.EMAIL_CHU="eumel.order@gmail.com";
   /* lần đầu chủ shop mở: tạo sẵn thông số nội bộ nếu chưa có (thông số chung do trang chính tự tạo) */
   function gieoDuLieu(){
     fs.doc("noi_bo/cau_hinh").get().then(function(s){if(!s.exists)return fs.doc("noi_bo/cau_hinh").set(NB_DAU);}).catch(function(){});
+    /* đơn cũ chưa đánh dấu ai tạo: đơn của chủ (hoặc không rõ người tạo) thì ẩn với nhân viên, đơn nhân viên tạo thì nhân viên thấy */
+    fs.collection("don").get().then(function(q){
+      var ds=(q.docs||[]).filter(function(d){var x=d.data()||{};return typeof x.cua_chu!=="boolean";});
+      var chuoi=Promise.resolve();
+      for(var i=0;i<ds.length;i+=400)(function(phan){chuoi=chuoi.then(function(){var bt=fs.batch();
+        phan.forEach(function(d){var ai=(d.data()||{}).ai;bt.update(d.ref||fs.doc("don/"+d.id),{cua_chu:!ai||(DS_CHU||[]).indexOf(ai)>=0});});return bt.commit();});})(ds.slice(i,i+400));
+      return chuoi;}).catch(function(e){try{console.error("Không đánh dấu được đơn cũ",e);}catch(x){}});
   }
 
   /* ---------- nút tài khoản + quản lý người dùng ---------- */
@@ -1364,10 +1371,13 @@ if(typeof document!=="undefined")(function(){
   }
 
   /* ---------- khởi động: gọi sau khi biết ai đang xem ---------- */
-  function nghe(path,dich,thuTu,gioiHan){
-    var q=QL.db.collection(path);if(thuTu)q=q.orderBy(thuTu,"desc");q=q.limit(Math.min(gioiHan||1000,1000)); /* máy chủ chỉ nhận tối đa 1000 */
+  function nghe(path,dich,thuTu,gioiHan,loc){
+    var q=QL.db.collection(path),sx=null;
+    /* có bộ lọc (nhân viên chỉ thấy đơn của nhân viên): không sắp xếp trên máy chủ để khỏi cần tạo chỉ mục, sắp xếp ở máy */
+    if(loc&&typeof q.where==="function"){q=q.where(loc[0],loc[1],loc[2]);sx=thuTu;thuTu=null;}
+    if(thuTu)q=q.orderBy(thuTu,"desc");q=q.limit(Math.min(gioiHan||1000,1000)); /* máy chủ chỉ nhận tối đa 1000 */
     var hen=setTimeout(function(){QL.cham=true;qlVe();},10000);
-    q.onSnapshot(function(s){clearTimeout(hen);if(!s.metadata||!s.metadata.fromCache)QL.cham=false;delete QL.loiTai[path];dich(docArr(s.docs));qlVe();},function(e){clearTimeout(hen);QL.loiTai[path]=(e&&(e.code||e.message))||"lỗi";try{console.error("Không tải được "+path,e);}catch(x){}qlVe();});
+    q.onSnapshot(function(s){clearTimeout(hen);if(!s.metadata||!s.metadata.fromCache)QL.cham=false;delete QL.loiTai[path];var a=docArr(s.docs);if(sx)a.sort(function(x,y){return so0(y[sx])-so0(x[sx]);});dich(a);qlVe();},function(e){clearTimeout(hen);QL.loiTai[path]=(e&&(e.code||e.message))||"lỗi";try{console.error("Không tải được "+path,e);}catch(x){}qlVe();});
   }
   function qlBatDau(db,user){
     if(QL.on||!db||typeof db.collection!=="function")return;QL.db=db;QL.user=user;QL.chu=laChu;
@@ -1379,7 +1389,7 @@ if(typeof document!=="undefined")(function(){
       try{window.claude.use("assets").then(function(a){QL.anh=a||null;qlVe();},function(){});}catch(e){}
       nghe("kho",function(a){QL.kho=a;});
       nghe("phieu",function(a){QL.phieu=a;},"luc",1000);
-      nghe("don",function(a){QL.don=a;QL.daTai.don=1;henChotVon();},"luc",600);
+      nghe("don",function(a){QL.don=a;QL.daTai.don=1;henChotVon();},"luc",600,QL.chu?null:["cua_chu","==",false]);
       nghe("dot",function(a){QL.dot=a;},"luc",200);
       nghe("nhat_ky",function(a){QL.nk=a;henLuuLog();},"ngay",400);
       moLaiThuMuc();
@@ -1642,7 +1652,7 @@ if(typeof document!=="undefined")(function(){
       $("qlLuu").disabled=true;baoTam("Đang lưu…");
       QL.db.doc("kho/"+k.id).update({sl:con-n,luc_sua:t})
         .then(function(){return pref.set({kieu:"ban",kho_id:k.id,ten:k.ten,size:k.size||"",mau:k.mau||"",sl:n,gia:gia,khach:khach,lien_he:lh,ghi_chu:ghi,cho:!QL.chu,don_id:dref.id,luc:t,ai:QL.uid});})
-        .then(function(){return dref.set({kieu:"co_san",khach:khach||"Khách lẻ",lien_he:lh,mon:[{ten:k.ten,size:k.size||"",mau:k.mau||"",sl:n,giaBan:gia,kho_id:k.id}],tong:gia*n,giam:0,trang_thai:"da_giao",dot:"",ghi_chu:ghi,su_co:null,phieu_id:pref.id,luc:t,ai:QL.uid});})
+        .then(function(){return dref.set({cua_chu:!!QL.chu,kieu:"co_san",khach:khach||"Khách lẻ",lien_he:lh,mon:[{ten:k.ten,size:k.size||"",mau:k.mau||"",sl:n,giaBan:gia,kho_id:k.id}],tong:gia*n,giam:0,trang_thai:"da_giao",dot:"",ghi_chu:ghi,su_co:null,phieu_id:pref.id,luc:t,ai:QL.uid});})
         .then(function(){if(nhan)return QL.db.collection("so").add({loai:"thu",nhom:"Bán hàng có sẵn",vnd:gia*n,eur:0,ty_gia:0,don_id:dref.id,dot_id:"",ghi_chu:n+" × "+k.ten+(khach?" cho "+khach:""),phieu_id:pref.id,luc:t});})
         .then(function(){ghiNK("Bán "+n+" × "+k.ten+(k.size?" size "+k.size:"")+(khach?" cho "+khach:""));
           if(!QL.chu&&typeof window.baoChoChu==="function")window.baoChoChu("🛍️ "+(QL.tenMinh||"Nhân viên")+" vừa bán "+n+" × "+k.ten+(k.size?" size "+k.size:"")+" (Có Sẵn)"+(khach?" cho "+khach:"")+": "+fmtVnd(gia*n)+". Tiền đang chờ bạn xác nhận ở Sổ tiền.",dref.id);
@@ -1714,7 +1724,7 @@ if(typeof document!=="undefined")(function(){
       if(coc&&coc>r.ld.khachTra){baoTam("Tiền cọc lớn hơn tổng đơn.",true);f.coc.i.focus();return;}
       var mon=r.dong.map(function(d,i){var o=don[i]||{};return {ten:d.ten,loai:d.loai||o.ten||d.ten,gia:d.gia,sl:d.sl,noi:d.noi||"Web",trang:o.trang||"",giaBao:d.giaBao,can:d.can};});
       var ct=anhChupDon(r,t);
-      var than={khach:khach,lien_he:sach(f.lh.i.value,40),mon:mon,tong:r.ld.khachTra,giam:r.giam||0,trang_thai:"xu_ly",dot:f.dot?f.dot.i.value:"",ghi_chu:sach(f.ghi.i.value,300),su_co:null,luc:t,ai:QL.uid};
+      var than={cua_chu:!!QL.chu,khach:khach,lien_he:sach(f.lh.i.value,40),mon:mon,tong:r.ld.khachTra,giam:r.giam||0,trang_thai:"xu_ly",dot:f.dot?f.dot.i.value:"",ghi_chu:sach(f.ghi.i.value,300),su_co:null,luc:t,ai:QL.uid};
       $("qlLuu").disabled=true;baoTam("Đang lưu…");
       ref.set(than).then(function(){return QL.db.doc("don_ct/"+ref.id).set(ct).catch(function(){});})
         .then(function(){if(QL.chu&&r.ld.lai!=null)return QL.db.doc("don_von/"+ref.id).set({von:Math.round(r.ld.von),lai:Math.round(r.ld.lai),ty_gia_von:noiBo.ty_gia_von,nv:noiBo.nhan_vien_don,
@@ -1874,7 +1884,7 @@ if(typeof document!=="undefined")(function(){
     var c=el("article","kc dot"),dsDon=QL.don.filter(function(d){return d.dot===dt.id;}),can=0;dsDon.forEach(function(d){if(d.trang_thai!=="huy")can+=canDon(d);});
     var dau=el("div","hang");dau.appendChild(el("b",null,dt.ten));dau.appendChild(el("span","badge",dsDon.length+" đơn · "+fmtKg(can)+" (ước tính)"));c.appendChild(dau);
     c.appendChild(dongGio(dt.luc,dt.ai));if(dt.ghi_chu)c.appendChild(el("p","ghichu",dt.ghi_chu));
-    var gk=goiYKien(dsDon);if(gk)c.appendChild(gk);
+    var gk=QL.chu?goiYKien(dsDon):null;if(gk)c.appendChild(gk); /* nhân viên không thấy đơn của chủ nên không chia kiện đủ được */
     if(QL.chu){var cuoc=0;QL.so.forEach(function(s){if(s.loai==="chi"&&s.dot_id===dt.id&&!s.don_id)cuoc+=so0(s.vnd);});
       c.appendChild(el("div","nb",cuoc?"Cước và chi phí chung của đợt: "+fmtVnd(cuoc)+", đã chia cho từng đơn theo cân.":"Chưa ghi cước cho đợt này."));
       var nut=el("div","nut");nut.appendChild(nutNho("Thêm đơn vào đợt",function(){moGanDot(dt);},"chinh"));
